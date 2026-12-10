@@ -1,0 +1,459 @@
+========================================================================
+CUDA Batch Image Processing Pipeline — Full Batch Execution & Benchmark
+Timestamp (UTC): 2026-12-10 18:46:16 UTC
+========================================================================
+
+[1/6] Environment & GPU Hardware
+------------------------------------------------------------------------
+nvcc: NVIDIA (R) Cuda compiler driver
+Copyright (c) 2005-2025 NVIDIA Corporation
+Built on Wed_Aug_20_01:58:59_PM_PDT_2025
+Cuda compilation tools, release 13.0, V13.0.88
+Build cuda_13.0.r13.0/compiler.36424714_0
+
+Thu Dec 10 18:46:16 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 580.82.07              Driver Version: 580.82.07      CUDA Version: 13.0     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  Tesla T4                       Off |   00000000:00:04.0 Off |                    0 |
+| N/A   42C    P8              9W /   70W |       0MiB /  15360MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+
+CPU(s):                                  2
+On-line CPU(s) list:                     0,1
+Model name:                              Intel(R) Xeon(R) CPU @ 2.00GHz
+Thread(s) per core:                      2
+Core(s) per socket:                      1
+NUMA node0 CPU(s):                       0,1
+
+[2/6] Building Binary (Clean Build)
+------------------------------------------------------------------------
+rm -rf build bin
+NVCC:        nvcc
+CXX:         g++
+Target SM:   sm_75
+Binary:      bin/cuda_batch_processor
+mkdir -p build
+g++ -std=c++17 -O3 -Wall -Wextra -I. -c src/image_io.cc -o build/image_io.o
+g++ -std=c++17 -O3 -Wall -Wextra -I. -c src/cpu_reference.cc -o build/cpu_reference.o
+g++ -std=c++17 -O3 -Wall -Wextra -I. -c src/main.cc -o build/main.o
+nvcc -std=c++17 -O3 -arch=sm_75 -I. -Xcompiler "-Wall -Wextra" -c src/cuda_kernels.cu -o build/cuda_kernels.o
+mkdir -p bin
+nvcc -arch=sm_75 build/image_io.o build/cpu_reference.o build/main.o build/cuda_kernels.o -o bin/cuda_batch_processor
+
+[3/6] Primary Batch Run: Full Pipeline (Bilateral r=5 -> Sobel)
+      Comparing CPU vs Naive GPU vs Tiled Shared-Mem vs Multi-Stream (4)
+      across ALL input images in a single invocation with verification.
+------------------------------------------------------------------------
+=======================================================
+  CUDA Batch Image Processing Pipeline
+=======================================================
+Input Dir     : data/input
+Output Dir    : data/output
+Mode          : all
+Filter        : pipeline
+Bilateral     : radius=5 (window=11x11), sigma_s=4, sigma_r=30
+CUDA Streams  : 4
+Verify vs CPU : yes
+
+GPU Device [0/1]: Tesla T4
+  Compute Capability : 7.5
+  SM Count           : 40
+  Global Memory      : 14912 MiB
+  Shared Mem / Block : 48 KiB
+  Max Threads / Block: 1024
+  Async Copy Engines : 3
+
+Loaded batch of 20 images (32.32 total megapixels) in a single execution:
+  - 01_sipi_mandrill_512.png          512x512   (0.26 MPix)
+  - 02_sipi_airplane_512.png          512x512   (0.26 MPix)
+  - 03_sipi_sailboat_512.png          512x512   (0.26 MPix)
+  - 04_sipi_peppers_512.png           512x512   (0.26 MPix)
+  - 05_sipi_splash_512.png            512x512   (0.26 MPix)
+  - 06_sipi_house_512.png             512x512   (0.26 MPix)
+  - 07_sipi_couple_512.png            512x512   (0.26 MPix)
+  - 08_sipi_aerial_512.png            512x512   (0.26 MPix)
+  - 09_sipi_stream_512.png            512x512   (0.26 MPix)
+  - 10_sipi_man_1024.png             1024x1024  (1.05 MPix)
+  - 11_sipi_airport_1024.png         1024x1024  (1.05 MPix)
+  - 12_sipi_truck_512.png             512x512   (0.26 MPix)
+  - 13_sipi_sandiego_512.png          512x512   (0.26 MPix)
+  - 14_sipi_sanfrancisco_512.png      512x512   (0.26 MPix)
+  - 15_sipi_sandiego_1024.png        1024x1024  (1.05 MPix)
+  - 16_sipi_sanfrancisco_1024.png    1024x1024  (1.05 MPix)
+  - 17_stress_mosaic_2k_clean.jpg    2048x2048  (4.19 MPix)
+  - 18_stress_mosaic_2k_noisy.jpg    2048x2048  (4.19 MPix)
+  - 19_stress_aerial_4k_uhd.jpg      3840x2160  (8.29 MPix)
+  - 20_stress_color_4k_noisy.jpg     3840x2160  (8.29 MPix)
+
+Running 1 untimed GPU warmup pass(es)...
+Running CPU reference batch...
+Running GPU Naive batch...
+Running GPU Shared-Memory Tiled batch...
+Running GPU Multi-Stream Pinned Async batch (streams=4)...
+
+=== Batch Benchmark Summary ===
+Mode        Streams   H2D (ms)  Kernel (ms)   D2H (ms)   Wall (ms)     MPix/sec     Speedup
+-------------------------------------------------------------------------------------------
+cpu               1       0.00     60639.93       0.00    60640.00         0.53       1.00x
+naive             1      28.25        89.54      26.43      144.51       223.64     419.63x
+tiled             1      25.14        42.20      24.80       92.42       349.70     656.17x
+streams           4      12.55       129.42      10.39       45.76       706.25    1325.19x
+
+Wrote benchmark CSV -> results/benchmarks.csv
+
+=== CPU-vs-GPU Pixel Verification ===
+  [naive   ] 20/20 PASSED | max_abs_diff=2 | min_psnr=86.30 dB
+  [tiled   ] 20/20 PASSED | max_abs_diff=2 | min_psnr=86.88 dB
+  [streams ] 20/20 PASSED | max_abs_diff=2 | min_psnr=86.88 dB
+Wrote verification CSV -> results/verification.csv
+Saved 20 output images -> data/output/pipeline/
+
+[4/6] Multi-Stream Scaling Sweep (1, 2, 4, 8 CUDA Streams)
+------------------------------------------------------------------------
+>>> Running streams=1 ...
+=======================================================
+  CUDA Batch Image Processing Pipeline
+=======================================================
+Input Dir     : data/input
+Output Dir    : data/output
+Mode          : streams
+Filter        : pipeline
+Bilateral     : radius=5 (window=11x11), sigma_s=4, sigma_r=30
+CUDA Streams  : 1
+Verify vs CPU : no
+
+GPU Device [0/1]: Tesla T4
+  Compute Capability : 7.5
+  SM Count           : 40
+  Global Memory      : 14912 MiB
+  Shared Mem / Block : 48 KiB
+  Max Threads / Block: 1024
+  Async Copy Engines : 3
+
+Loaded batch of 20 images (32.32 total megapixels) in a single execution:
+  - 01_sipi_mandrill_512.png          512x512   (0.26 MPix)
+  - 02_sipi_airplane_512.png          512x512   (0.26 MPix)
+  - 03_sipi_sailboat_512.png          512x512   (0.26 MPix)
+  - 04_sipi_peppers_512.png           512x512   (0.26 MPix)
+  - 05_sipi_splash_512.png            512x512   (0.26 MPix)
+  - 06_sipi_house_512.png             512x512   (0.26 MPix)
+  - 07_sipi_couple_512.png            512x512   (0.26 MPix)
+  - 08_sipi_aerial_512.png            512x512   (0.26 MPix)
+  - 09_sipi_stream_512.png            512x512   (0.26 MPix)
+  - 10_sipi_man_1024.png             1024x1024  (1.05 MPix)
+  - 11_sipi_airport_1024.png         1024x1024  (1.05 MPix)
+  - 12_sipi_truck_512.png             512x512   (0.26 MPix)
+  - 13_sipi_sandiego_512.png          512x512   (0.26 MPix)
+  - 14_sipi_sanfrancisco_512.png      512x512   (0.26 MPix)
+  - 15_sipi_sandiego_1024.png        1024x1024  (1.05 MPix)
+  - 16_sipi_sanfrancisco_1024.png    1024x1024  (1.05 MPix)
+  - 17_stress_mosaic_2k_clean.jpg    2048x2048  (4.19 MPix)
+  - 18_stress_mosaic_2k_noisy.jpg    2048x2048  (4.19 MPix)
+  - 19_stress_aerial_4k_uhd.jpg      3840x2160  (8.29 MPix)
+  - 20_stress_color_4k_noisy.jpg     3840x2160  (8.29 MPix)
+
+Running 1 untimed GPU warmup pass(es)...
+Running GPU Multi-Stream Pinned Async batch (streams=1)...
+
+=== Batch Benchmark Summary ===
+Mode        Streams   H2D (ms)  Kernel (ms)   D2H (ms)   Wall (ms)     MPix/sec     Speedup
+-------------------------------------------------------------------------------------------
+streams           1       8.08        35.38       7.64       51.37       629.10         N/A
+
+Wrote benchmark CSV -> results/benchmarks.csv
+>>> Running streams=2 ...
+=======================================================
+  CUDA Batch Image Processing Pipeline
+=======================================================
+Input Dir     : data/input
+Output Dir    : data/output
+Mode          : streams
+Filter        : pipeline
+Bilateral     : radius=5 (window=11x11), sigma_s=4, sigma_r=30
+CUDA Streams  : 2
+Verify vs CPU : no
+
+GPU Device [0/1]: Tesla T4
+  Compute Capability : 7.5
+  SM Count           : 40
+  Global Memory      : 14912 MiB
+  Shared Mem / Block : 48 KiB
+  Max Threads / Block: 1024
+  Async Copy Engines : 3
+
+Loaded batch of 20 images (32.32 total megapixels) in a single execution:
+  - 01_sipi_mandrill_512.png          512x512   (0.26 MPix)
+  - 02_sipi_airplane_512.png          512x512   (0.26 MPix)
+  - 03_sipi_sailboat_512.png          512x512   (0.26 MPix)
+  - 04_sipi_peppers_512.png           512x512   (0.26 MPix)
+  - 05_sipi_splash_512.png            512x512   (0.26 MPix)
+  - 06_sipi_house_512.png             512x512   (0.26 MPix)
+  - 07_sipi_couple_512.png            512x512   (0.26 MPix)
+  - 08_sipi_aerial_512.png            512x512   (0.26 MPix)
+  - 09_sipi_stream_512.png            512x512   (0.26 MPix)
+  - 10_sipi_man_1024.png             1024x1024  (1.05 MPix)
+  - 11_sipi_airport_1024.png         1024x1024  (1.05 MPix)
+  - 12_sipi_truck_512.png             512x512   (0.26 MPix)
+  - 13_sipi_sandiego_512.png          512x512   (0.26 MPix)
+  - 14_sipi_sanfrancisco_512.png      512x512   (0.26 MPix)
+  - 15_sipi_sandiego_1024.png        1024x1024  (1.05 MPix)
+  - 16_sipi_sanfrancisco_1024.png    1024x1024  (1.05 MPix)
+  - 17_stress_mosaic_2k_clean.jpg    2048x2048  (4.19 MPix)
+  - 18_stress_mosaic_2k_noisy.jpg    2048x2048  (4.19 MPix)
+  - 19_stress_aerial_4k_uhd.jpg      3840x2160  (8.29 MPix)
+  - 20_stress_color_4k_noisy.jpg     3840x2160  (8.29 MPix)
+
+Running 1 untimed GPU warmup pass(es)...
+Running GPU Multi-Stream Pinned Async batch (streams=2)...
+
+=== Batch Benchmark Summary ===
+Mode        Streams   H2D (ms)  Kernel (ms)   D2H (ms)   Wall (ms)     MPix/sec     Speedup
+-------------------------------------------------------------------------------------------
+streams           2      11.59        49.63      10.19       37.67       857.89         N/A
+
+Wrote benchmark CSV -> results/benchmarks.csv
+>>> Running streams=4 ...
+=======================================================
+  CUDA Batch Image Processing Pipeline
+=======================================================
+Input Dir     : data/input
+Output Dir    : data/output
+Mode          : streams
+Filter        : pipeline
+Bilateral     : radius=5 (window=11x11), sigma_s=4, sigma_r=30
+CUDA Streams  : 4
+Verify vs CPU : no
+
+GPU Device [0/1]: Tesla T4
+  Compute Capability : 7.5
+  SM Count           : 40
+  Global Memory      : 14912 MiB
+  Shared Mem / Block : 48 KiB
+  Max Threads / Block: 1024
+  Async Copy Engines : 3
+
+Loaded batch of 20 images (32.32 total megapixels) in a single execution:
+  - 01_sipi_mandrill_512.png          512x512   (0.26 MPix)
+  - 02_sipi_airplane_512.png          512x512   (0.26 MPix)
+  - 03_sipi_sailboat_512.png          512x512   (0.26 MPix)
+  - 04_sipi_peppers_512.png           512x512   (0.26 MPix)
+  - 05_sipi_splash_512.png            512x512   (0.26 MPix)
+  - 06_sipi_house_512.png             512x512   (0.26 MPix)
+  - 07_sipi_couple_512.png            512x512   (0.26 MPix)
+  - 08_sipi_aerial_512.png            512x512   (0.26 MPix)
+  - 09_sipi_stream_512.png            512x512   (0.26 MPix)
+  - 10_sipi_man_1024.png             1024x1024  (1.05 MPix)
+  - 11_sipi_airport_1024.png         1024x1024  (1.05 MPix)
+  - 12_sipi_truck_512.png             512x512   (0.26 MPix)
+  - 13_sipi_sandiego_512.png          512x512   (0.26 MPix)
+  - 14_sipi_sanfrancisco_512.png      512x512   (0.26 MPix)
+  - 15_sipi_sandiego_1024.png        1024x1024  (1.05 MPix)
+  - 16_sipi_sanfrancisco_1024.png    1024x1024  (1.05 MPix)
+  - 17_stress_mosaic_2k_clean.jpg    2048x2048  (4.19 MPix)
+  - 18_stress_mosaic_2k_noisy.jpg    2048x2048  (4.19 MPix)
+  - 19_stress_aerial_4k_uhd.jpg      3840x2160  (8.29 MPix)
+  - 20_stress_color_4k_noisy.jpg     3840x2160  (8.29 MPix)
+
+Running 1 untimed GPU warmup pass(es)...
+Running GPU Multi-Stream Pinned Async batch (streams=4)...
+
+=== Batch Benchmark Summary ===
+Mode        Streams   H2D (ms)  Kernel (ms)   D2H (ms)   Wall (ms)     MPix/sec     Speedup
+-------------------------------------------------------------------------------------------
+streams           4      12.36        86.40      11.03       31.83      1015.17         N/A
+
+Wrote benchmark CSV -> results/benchmarks.csv
+>>> Running streams=8 ...
+=======================================================
+  CUDA Batch Image Processing Pipeline
+=======================================================
+Input Dir     : data/input
+Output Dir    : data/output
+Mode          : streams
+Filter        : pipeline
+Bilateral     : radius=5 (window=11x11), sigma_s=4, sigma_r=30
+CUDA Streams  : 8
+Verify vs CPU : no
+
+GPU Device [0/1]: Tesla T4
+  Compute Capability : 7.5
+  SM Count           : 40
+  Global Memory      : 14912 MiB
+  Shared Mem / Block : 48 KiB
+  Max Threads / Block: 1024
+  Async Copy Engines : 3
+
+Loaded batch of 20 images (32.32 total megapixels) in a single execution:
+  - 01_sipi_mandrill_512.png          512x512   (0.26 MPix)
+  - 02_sipi_airplane_512.png          512x512   (0.26 MPix)
+  - 03_sipi_sailboat_512.png          512x512   (0.26 MPix)
+  - 04_sipi_peppers_512.png           512x512   (0.26 MPix)
+  - 05_sipi_splash_512.png            512x512   (0.26 MPix)
+  - 06_sipi_house_512.png             512x512   (0.26 MPix)
+  - 07_sipi_couple_512.png            512x512   (0.26 MPix)
+  - 08_sipi_aerial_512.png            512x512   (0.26 MPix)
+  - 09_sipi_stream_512.png            512x512   (0.26 MPix)
+  - 10_sipi_man_1024.png             1024x1024  (1.05 MPix)
+  - 11_sipi_airport_1024.png         1024x1024  (1.05 MPix)
+  - 12_sipi_truck_512.png             512x512   (0.26 MPix)
+  - 13_sipi_sandiego_512.png          512x512   (0.26 MPix)
+  - 14_sipi_sanfrancisco_512.png      512x512   (0.26 MPix)
+  - 15_sipi_sandiego_1024.png        1024x1024  (1.05 MPix)
+  - 16_sipi_sanfrancisco_1024.png    1024x1024  (1.05 MPix)
+  - 17_stress_mosaic_2k_clean.jpg    2048x2048  (4.19 MPix)
+  - 18_stress_mosaic_2k_noisy.jpg    2048x2048  (4.19 MPix)
+  - 19_stress_aerial_4k_uhd.jpg      3840x2160  (8.29 MPix)
+  - 20_stress_color_4k_noisy.jpg     3840x2160  (8.29 MPix)
+
+Running 1 untimed GPU warmup pass(es)...
+Running GPU Multi-Stream Pinned Async batch (streams=8)...
+
+=== Batch Benchmark Summary ===
+Mode        Streams   H2D (ms)  Kernel (ms)   D2H (ms)   Wall (ms)     MPix/sec     Speedup
+-------------------------------------------------------------------------------------------
+streams           8      22.02       146.42      18.08       46.24       698.88         N/A
+
+Wrote benchmark CSV -> results/benchmarks.csv
+
+[5/6] Standalone Stage Outputs & Verification (Bilateral Denoise + Raw Sobel)
+------------------------------------------------------------------------
+=======================================================
+  CUDA Batch Image Processing Pipeline
+=======================================================
+Input Dir     : data/input
+Output Dir    : data/output
+Mode          : streams
+Filter        : bilateral
+Bilateral     : radius=5 (window=11x11), sigma_s=4, sigma_r=30
+CUDA Streams  : 4
+Verify vs CPU : yes
+
+GPU Device [0/1]: Tesla T4
+  Compute Capability : 7.5
+  SM Count           : 40
+  Global Memory      : 14912 MiB
+  Shared Mem / Block : 48 KiB
+  Max Threads / Block: 1024
+  Async Copy Engines : 3
+
+Loaded batch of 20 images (32.32 total megapixels) in a single execution:
+  - 01_sipi_mandrill_512.png          512x512   (0.26 MPix)
+  - 02_sipi_airplane_512.png          512x512   (0.26 MPix)
+  - 03_sipi_sailboat_512.png          512x512   (0.26 MPix)
+  - 04_sipi_peppers_512.png           512x512   (0.26 MPix)
+  - 05_sipi_splash_512.png            512x512   (0.26 MPix)
+  - 06_sipi_house_512.png             512x512   (0.26 MPix)
+  - 07_sipi_couple_512.png            512x512   (0.26 MPix)
+  - 08_sipi_aerial_512.png            512x512   (0.26 MPix)
+  - 09_sipi_stream_512.png            512x512   (0.26 MPix)
+  - 10_sipi_man_1024.png             1024x1024  (1.05 MPix)
+  - 11_sipi_airport_1024.png         1024x1024  (1.05 MPix)
+  - 12_sipi_truck_512.png             512x512   (0.26 MPix)
+  - 13_sipi_sandiego_512.png          512x512   (0.26 MPix)
+  - 14_sipi_sanfrancisco_512.png      512x512   (0.26 MPix)
+  - 15_sipi_sandiego_1024.png        1024x1024  (1.05 MPix)
+  - 16_sipi_sanfrancisco_1024.png    1024x1024  (1.05 MPix)
+  - 17_stress_mosaic_2k_clean.jpg    2048x2048  (4.19 MPix)
+  - 18_stress_mosaic_2k_noisy.jpg    2048x2048  (4.19 MPix)
+  - 19_stress_aerial_4k_uhd.jpg      3840x2160  (8.29 MPix)
+  - 20_stress_color_4k_noisy.jpg     3840x2160  (8.29 MPix)
+
+Running 1 untimed GPU warmup pass(es)...
+Running GPU Multi-Stream Pinned Async batch (streams=4)...
+
+=== Batch Benchmark Summary ===
+Mode        Streams   H2D (ms)  Kernel (ms)   D2H (ms)   Wall (ms)     MPix/sec     Speedup
+-------------------------------------------------------------------------------------------
+streams           4      14.76        47.43       8.08       26.94      1199.74         N/A
+
+Wrote benchmark CSV -> results/benchmarks.csv
+
+Computing CPU reference for verification...
+
+=== CPU-vs-GPU Pixel Verification ===
+  [streams ] 20/20 PASSED | max_abs_diff=1 | min_psnr=96.30 dB
+Wrote verification CSV -> results/verification.csv
+Saved 20 output images -> data/output/bilateral/
+
+=======================================================
+  CUDA Batch Image Processing Pipeline
+=======================================================
+Input Dir     : data/input
+Output Dir    : data/output
+Mode          : streams
+Filter        : sobel
+Bilateral     : radius=5 (window=11x11), sigma_s=4, sigma_r=30
+CUDA Streams  : 4
+Verify vs CPU : yes
+
+GPU Device [0/1]: Tesla T4
+  Compute Capability : 7.5
+  SM Count           : 40
+  Global Memory      : 14912 MiB
+  Shared Mem / Block : 48 KiB
+  Max Threads / Block: 1024
+  Async Copy Engines : 3
+
+Loaded batch of 20 images (32.32 total megapixels) in a single execution:
+  - 01_sipi_mandrill_512.png          512x512   (0.26 MPix)
+  - 02_sipi_airplane_512.png          512x512   (0.26 MPix)
+  - 03_sipi_sailboat_512.png          512x512   (0.26 MPix)
+  - 04_sipi_peppers_512.png           512x512   (0.26 MPix)
+  - 05_sipi_splash_512.png            512x512   (0.26 MPix)
+  - 06_sipi_house_512.png             512x512   (0.26 MPix)
+  - 07_sipi_couple_512.png            512x512   (0.26 MPix)
+  - 08_sipi_aerial_512.png            512x512   (0.26 MPix)
+  - 09_sipi_stream_512.png            512x512   (0.26 MPix)
+  - 10_sipi_man_1024.png             1024x1024  (1.05 MPix)
+  - 11_sipi_airport_1024.png         1024x1024  (1.05 MPix)
+  - 12_sipi_truck_512.png             512x512   (0.26 MPix)
+  - 13_sipi_sandiego_512.png          512x512   (0.26 MPix)
+  - 14_sipi_sanfrancisco_512.png      512x512   (0.26 MPix)
+  - 15_sipi_sandiego_1024.png        1024x1024  (1.05 MPix)
+  - 16_sipi_sanfrancisco_1024.png    1024x1024  (1.05 MPix)
+  - 17_stress_mosaic_2k_clean.jpg    2048x2048  (4.19 MPix)
+  - 18_stress_mosaic_2k_noisy.jpg    2048x2048  (4.19 MPix)
+  - 19_stress_aerial_4k_uhd.jpg      3840x2160  (8.29 MPix)
+  - 20_stress_color_4k_noisy.jpg     3840x2160  (8.29 MPix)
+
+Running 1 untimed GPU warmup pass(es)...
+Running GPU Multi-Stream Pinned Async batch (streams=4)...
+
+=== Batch Benchmark Summary ===
+Mode        Streams   H2D (ms)  Kernel (ms)   D2H (ms)   Wall (ms)     MPix/sec     Speedup
+-------------------------------------------------------------------------------------------
+streams           4      18.68         3.65       9.16       11.98      2698.67         N/A
+
+Wrote benchmark CSV -> results/benchmarks.csv
+
+Computing CPU reference for verification...
+
+=== CPU-vs-GPU Pixel Verification ===
+  [streams ] 20/20 PASSED | max_abs_diff=1 | min_psnr=93.87 dB
+Wrote verification CSV -> results/verification.csv
+Saved 20 output images -> data/output/sobel/
+
+[6/6] Artifact Summary
+------------------------------------------------------------------------
+Input images:  20
+Output images: 60
+Benchmark CSV: results/benchmarks.csv (211 lines)
+Verify CSV:    results/verification.csv (101 lines)
+Full Log:      logs/run.log
+========================================================================
+ALL STAGES COMPLETED SUCCESSFULLY.
+========================================================================

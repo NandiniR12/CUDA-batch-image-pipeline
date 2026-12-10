@@ -1,0 +1,6 @@
+BasedOnStyle: Google
+IndentWidth: 2
+ColumnLimit: 80
+Standard: c++17
+SortIncludes: true
+PointerAlignment: Left

@@ -1,0 +1,12 @@
+bin/
+build/
+*.o
+*.d
+*.a
+*.so
+__pycache__/
+*.pyc
+.DS_Store
+.vscode/
+*.tmp
+data/raw_downloads/
